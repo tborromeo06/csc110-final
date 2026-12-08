@@ -1,24 +1,25 @@
-import random
-import tkinter as tk
+import random  # Used to pick a random free cell when spawning apples
+import tkinter as tk  # Standard GUI library for windows, frames, widgets, and events
 
-print("SCRIPT STARTED")
+print("SCRIPT STARTED")  # Debug log indicating the script began executing
 
-root = tk.Tk()
-root.title("Snake Test")
-root.geometry("500x540+120+120")
+root = tk.Tk()  # Create the main application window
+root.title("Snake Test")  # Set the window title bar text
+root.geometry("500x540+120+120")  # Set 500x540 window size and screen offset (+120+120)
 
-box = 25
-board_size = 500
-score = 0
-player_name = "Player"
-snake = [(250, 250), (225, 250), (200, 250)]
-apple = (125, 125)
-dx, dy = box, 0
-after_id = None
-current_frame = None
+box = 25  # Grid cell size in pixels (used for movement steps and drawing)
+board_size = 500  # Width and height of the square game board in pixels
+score = 0  # Current player score
+player_name = "Player"  # Default player name if none is entered
+snake = [(250, 250), (225, 250), (200, 250)]  # Initial snake body segments (head first)
+apple = (125, 125)  # Initial apple coordinates on the grid
+dx, dy = box, 0  # Initial movement velocity (moving right by one grid box per tick)
+after_id = None  # Tracks scheduled root.after timer ID so it can be canceled on reset
+current_frame = None  # Tracks the active screen frame so it can be destroyed on transition
 
 
 def clear_screen():
+    # Cancel pending game loop callbacks, unbind arrow keys, and remove active UI frame
     global after_id, current_frame
     if after_id is not None:
         root.after_cancel(after_id)
@@ -31,6 +32,7 @@ def clear_screen():
 
 
 def show_start_screen():
+    # Render the initial title screen with a button to enter the player name
     global current_frame
     clear_screen()
     frame = tk.Frame(root, bg="#14281d")
@@ -42,6 +44,7 @@ def show_start_screen():
 
 
 def show_name_prompt():
+    # Render the name input screen and start the game on Enter or button click
     global current_frame
     clear_screen()
     frame = tk.Frame(root, bg="#14281d")
@@ -51,9 +54,10 @@ def show_name_prompt():
     var = tk.StringVar()
     entry = tk.Entry(frame, textvariable=var, font=("Helvetica", 14), justify="center")
     entry.pack(pady=(0, 15))
-    entry.focus_set()
+    entry.focus_set()  # Focus the text box immediately so typing works without clicking
 
     def go(_e=None):
+        # Save trimmed player name (or fallback to "Player") and launch gameplay
         global player_name
         player_name = var.get().strip() or "Player"
         start_game()
@@ -64,12 +68,14 @@ def show_name_prompt():
 
 
 def change_dir(ndx, ndy):
+    # Update direction unless the new direction is directly opposite to current movement
     global dx, dy
     if (ndx, ndy) != (-dx, -dy):
         dx, dy = ndx, ndy
 
 
 def spawn_apple():
+    # Collect all unoccupied grid cells and choose one at random
     free = [
         (c * box, r * box)
         for c in range(board_size // box)
@@ -80,10 +86,11 @@ def spawn_apple():
 
 
 def start_game():
+    # Reset game state, build HUD and canvas, bind arrow keys, and start the game loop
     global score, snake, apple, dx, dy, current_frame, canvas, score_label
     clear_screen()
     score = 0
-    snake = [(250, 250)]
+    snake = [(250, 250)]  # Start with a single-segment snake at the center
     dx, dy = box, 0
     apple = spawn_apple()
 
@@ -92,7 +99,7 @@ def start_game():
 
     hud = tk.Frame(frame, bg="#081c15", height=40, padx=10, pady=6)
     hud.pack(fill="x")
-    hud.pack_propagate(False)
+    hud.pack_propagate(False)  # Keep HUD at fixed height instead of shrinking to children
 
     tk.Label(hud, text=f"Player: {player_name}", font=("Helvetica", 12, "bold"), fg="#d8f3dc", bg="#081c15").pack(side="left")
     score_label = tk.Label(hud, text=f"Score: {score}", font=("Helvetica", 12, "bold"), fg="black", bg="#081c15")
@@ -101,6 +108,7 @@ def start_game():
     canvas = tk.Canvas(frame, width=board_size, height=board_size, highlightthickness=0, bg="#255942")
     canvas.pack()
 
+    # Bind directional arrow keys to steer the snake
     root.bind("<Up>", lambda _e: change_dir(0, -box))
     root.bind("<Down>", lambda _e: change_dir(0, box))
     root.bind("<Left>", lambda _e: change_dir(-box, 0))
@@ -111,42 +119,49 @@ def start_game():
 
 
 def draw_board():
+    # Redraw checkered tiles, apple (with stem), and snake segments on the canvas
     canvas.delete("all")
     for r in range(board_size // box):
         for c in range(board_size // box):
             x1, y1 = c * box, r * box
-            color = "#2d6a4f" if (r + c) % 2 == 0 else "#255942"
+            color = "#2d6a4f" if (r + c) % 2 == 0 else "#255942"  # Alternating board shades
             canvas.create_rectangle(x1, y1, x1 + box, y1 + box, fill=color, outline="#1e4d38")
 
     ax, ay = apple
+    # Draw apple body and small green stem
     canvas.create_oval(ax + 3, ay + 3, ax + box - 3, ay + box - 3, fill="#e63946", outline="#9b2226", width=2)
     canvas.create_rectangle(ax + box // 2 - 1, ay + 1, ax + box // 2 + 2, ay + 6, fill="#38b000", outline="")
 
     for i, (sx, sy) in enumerate(snake):
-        fill = "#27ae60" if i == 0 else "#2ecc71"
+        fill = "#27ae60" if i == 0 else "#2ecc71"  # Distinct color for index 0 (head) vs body
         canvas.create_oval(sx + 2, sy + 2, sx + box - 2, sy + box - 2, fill=fill, outline="#145a32", width=2)
 
 
 def game_loop():
+    # Advance snake one step, check collisions, handle apple eating, and schedule next tick
     global snake, apple, score, after_id
     head = (snake[0][0] + dx, snake[0][1] + dy)
+    # End game on wall hit or self-collision (excluding tail tip which moves unless eating)
     if head[0] < 0 or head[0] >= board_size or head[1] < 0 or head[1] >= board_size or head in snake[:-1]:
         show_end_screen()
         return
 
     snake.insert(0, head)
     if head == apple:
+        # Grow snake by keeping popped tail, increment score, and spawn a new apple
         score += 1
         score_label.config(text=f"Score: {score}")
         apple = spawn_apple()
     else:
+        # Remove tail segment to maintain constant length
         snake.pop()
 
     draw_board()
-    after_id = root.after(140, game_loop)
+    after_id = root.after(140, game_loop)  # Schedule next frame in 140 ms
 
 
 def show_end_screen():
+    # Render the game-over screen with final score and a replay button
     global current_frame
     clear_screen()
     frame = tk.Frame(root, bg="#2b0d12")
@@ -158,8 +173,8 @@ def show_end_screen():
     current_frame = frame
 
 
-show_start_screen()
+show_start_screen()  # Display initial start screen before entering event loop
 root.update()
-root.lift()
-root.mainloop()
-print("MAINLOOP ENDED")
+root.lift()  # Bring window toward top of stacking order
+root.mainloop()  # Start Tkinter event loop
+print("MAINLOOP ENDED")  # Debug log printed after window closes and mainloop exits
